@@ -1,0 +1,65 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: commerce-mongo
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 }).ok']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: commerce-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  foodstars-mock:
+    build:
+      context: .
+      dockerfile: foodstars-mock/Dockerfile
+    container_name: foodstars-mock
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      FOODSTARS_REDIS_URL: redis://redis:6379
+    ports:
+      - '4000:4000'
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: commerce-api
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      foodstars-mock:
+        condition: service_started
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/commerce-api
+      FOODSTARS_BASE_URL: http://foodstars-mock:4000
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '3000:3000'
+
+volumes:
+  mongo-data:
+  redis-data:
